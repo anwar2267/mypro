@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <!-- Enlace al manifest -->
+    <link rel="manifest" href="manifest.json">
+    <!-- Color de la barra de estado del celular -->
+    <meta name="theme-color" content="#a3e635">
+    <!-- Icono para dispositivos Apple -->
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IronTrack PWA</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bgDark: '#121212',
+                        cardDark: '#1e1e1e',
+                        cardLighter: '#2a2a2a',
+                        accent: '#a3e635', // Verde Lima
+                        accentHover: '#84cc16'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { 
+            background-color: #121212; 
+            color: #f3f4f6; 
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #121212; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-bgDark min-h-screen text-gray-100 pb-20">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- ICONOS NATIVOS ---
+        const IconHome = () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>;
+        const IconStats = () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>;
+        const IconCalendar = () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>;
+        const IconPlus = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>;
+        const IconMinus = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/></svg>;
+        const IconArrowUp = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>;
+        const IconArrowDown = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>;
+        const IconChevronLeft = () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>;
+        const IconChevronRight = () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>;
+        const IconCheck = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>;
+        const IconTrash = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>;
+        const IconEdit = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>;
+        const IconPlay = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>;
+        const IconNotebook = () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>;
+
+        const INITIAL_DATA = { routines: [], exercises: [], history: [] };
+
+        // --- SISTEMA DE COLORES PARA RUTINAS ---
+        const ROUTINE_COLORS = ['#3b82f6', '#eab308', '#ec4899', '#a855f7', '#14b8a6', '#f97316', '#a3e635', '#ef4444'];
+        const getRoutineColor = (name) => {
+            if (!name) return '#a3e635';
+            let hash = 0;
+            for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+            return ROUTINE_COLORS[Math.abs(hash) % ROUTINE_COLORS.length];
+        };
+
+        const safeFormatDate = (dateString) => {
+            if (!dateString) return 'Fecha antigua';
+            try {
+                const d = new Date(dateString);
+                if (isNaN(d.getTime())) return 'Fecha antigua';
+                return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+            } catch (error) { return 'Fecha antigua'; }
+        };
+
+        // Componente Corregido: Manejo seguro de decimales al escribir manualmente
+        const NumberSpinner = ({ value, onChange, step, min, suffix = '' }) => {
+            const [isEditing, setIsEditing] = useState(false);
+            const [tempValue, setTempValue] = useState(value);
+
+            useEffect(() => { setTempValue(value); }, [value]);
+
+            const handleManualInput = (e) => {
+                setTempValue(e.target.value);
+            };
+
+            const handleBlur = () => {
+                setIsEditing(false);
+                const val = parseFloat(tempValue);
+                if (!isNaN(val)) {
+                    onChange(Math.max(min, val));
+                } else {
+                    setTempValue(value); // Revertir si el input es inválido
+                }
+            };
+
+            return (
+                <div className="flex items-center space-x-2 bg-cardLighter p-1 rounded-lg">
+                    <button onClick={() => onChange(Math.max(min, value - step))} className="p-3 bg-cardDark rounded-md active:bg-gray-700 transition"><IconMinus /></button>
+                    <div className="w-16 text-center font-bold text-lg cursor-pointer" onClick={() => setIsEditing(true)}>
+                        {isEditing ? (
+                            <input type="number" autoFocus onBlur={handleBlur} onChange={handleManualInput} value={tempValue} step={step} className="w-full bg-transparent text-center outline-none text-accent" />
+                        ) : (<span>{value}{suffix}</span>)}
+                    </div>
+                    <button onClick={() => onChange(value + step)} className="p-3 bg-cardDark rounded-md active:bg-gray-700 transition text-accent"><IconPlus /></button>
+                </div>
+            );
+        };
+
+        const App = () => {
+            // --- ESTADOS GLOBALES ---
+            const [activeTab, setActiveTab] = useState('HOME');
+            const [data, setData] = useState(null);
+            const [currentWorkout, setCurrentWorkout] = useState(null);
+            const [routineToEdit, setRoutineToEdit] = useState(null);
+            const fileInputRef = useRef(null);
+
+            // Estados del Editor de Rutinas
+            const [editName, setEditName] = useState('');
+            const [editExercises, setEditExercises] = useState([]);
+            const [editNewExInput, setEditNewExInput] = useState('');
+
+            // Estados del Entrenamiento Activo
+            const [workoutTempExInput, setWorkoutTempExInput] = useState('');
+            const [workoutIsEditingTitle, setWorkoutIsEditingTitle] = useState(false);
+
+            // Estados de Estadísticas
+            const [statsSelectedExercise, setStatsSelectedExercise] = useState('');
+
+            // Estados del Calendario
+            const [calendarMonth, setCalendarMonth] = useState(new Date());
+            const [calendarSelectedDate, setCalendarSelectedDate] = useState(new Date());
+
+            // --- CARGA DE DATOS ---
+            useEffect(() => {
+                try {
+                    const storedData = localStorage.getItem('ironTrackData');
+                    if (storedData) {
+                        let parsed = JSON.parse(storedData);
+                        if (!Array.isArray(parsed.exercises)) parsed.exercises = parsed.globalExercises || [];
+                        if (!Array.isArray(parsed.routines)) parsed.routines = [];
+                        if (!Array.isArray(parsed.history)) parsed.history = [];
+                        parsed.routines = parsed.routines.map(r => ({ ...r, name: r.name || 'Rutina', exercises: Array.isArray(r.exercises) ? r.exercises : [] }));
+                        parsed.history = parsed.history.map(h => ({ ...h, exercises: Array.isArray(h.exercises) ? h.exercises : [] }));
+                        setData(parsed);
+                    } else {
+                        setData(INITIAL_DATA);
+                    }
+                } catch (error) {
+                    setData(INITIAL_DATA);
+                }
+            }, []);
+
+            useEffect(() => { if (data) localStorage.setItem('ironTrackData', JSON.stringify(data)); }, [data]);
+
+            // --- FUNCIONES AUXILIARES ---
+            const nukeData = () => {
+                if(confirm("¡ATENCIÓN! Esto borrará todas tus rutinas y tu historial. Úsalo solo en caso de emergencia. ¿Estás seguro?")) {
+                    localStorage.removeItem('ironTrackData');
+                    setData(INITIAL_DATA);
+                    window.location.reload();
+                }
+            };
+
+            const ensureExerciseExists = (exName) => {
+                const name = exName.trim();
+                if (name && data && Array.isArray(data.exercises) && !data.exercises.includes(name)) {
+                    setData(prev => ({ ...prev, exercises: [...prev.exercises, name].sort() }));
+                }
+                return name;
+            };
+
+            const getLastPerformance = (exName) => {
+                if (!data || !Array.isArray(data.history)) return null;
+                for (let i = data.history.length - 1; i >= 0; i--) {
+                    const ex = (data.history[i]?.exercises || []).find(e => e?.name === exName);
+                    if (ex && Array.isArray(ex.sets) && ex.sets.length > 0) {
+                        return { date: safeFormatDate(data.history[i].date), sets: ex.sets, notes: ex.notes };
+                    }
+                }
+                return null;
+            };
+
+            const availableExercises = data?.exercises?.length > 0 ? data.exercises : Array.from(new Set(data?.history?.flatMap(h => h.exercises?.map(e => e.name) || []) || []));
+            const currentStatEx = statsSelectedExercise || availableExercises[0] || '';
+
+            const historyStats = useMemo(() => {
+                const stats = [];
+                (data?.history || []).forEach(workout => {
+                    const ex = (workout.exercises || []).find(e => e?.name === currentStatEx);
+                    if (ex && Array.isArray(ex.sets) && ex.sets.length > 0) {
+                        const maxWeight = Math.max(...ex.sets.map(s => Number(s.weight) || 0));
+                        let d = new Date(workout.date);
+                        if (isNaN(d.getTime())) d = new Date(0);
+                        stats.push({ rawDate: d, dateText: safeFormatDate(workout.date), maxWeight, sets: ex.sets });
+                    }
+                });
+                return stats.sort((a, b) => a.rawDate - b.rawDate);
+            }, [data?.history, currentStatEx]);
+
+            if (!data) return <div className="p-8 text-center text-accent font-bold mt-20">Iniciando IronTrack...</div>;
+
+            // --- VISTAS ---
+
+            const renderHome = () => (
+                <div className="p-6 animate-fade-in">
+                    <div className="flex justify-between items-center mb-6">
+                        <h1 className="text-3xl font-bold text-accent">Mis Rutinas</h1>
+                        <button onClick={() => { 
+                            setRoutineToEdit({ id: Date.now().toString(), name: '', exercises: [] }); 
+                            setEditName(''); 
+                            setEditExercises([]); 
+                            setEditNewExInput('');
+                            setActiveTab('EDIT_ROUTINE'); 
+                        }} className="p-2 bg-cardLighter text-accent rounded-full border border-gray-700 shadow-md"><IconPlus /></button>
+                    </div>
+
+                    {data.routines.length === 0 ? (
+                        <div className="text-center text-gray-500 py-10 bg-cardDark rounded-xl border border-dashed border-gray-700">
+                            <p className="font-bold mb-2">No tienes rutinas.</p>
+                            <p className="text-sm">Usa el botón <span className="text-accent font-bold">+</span> para crear tu primera plantilla.</p>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            {data.routines.map(routine => (
+                                <div key={routine.id} className="bg-cardDark p-5 rounded-xl border-l-4 shadow-lg" style={{borderColor: getRoutineColor(routine.name)}}>
+                                    <h2 className="text-xl font-bold mb-2" style={{color: getRoutineColor(routine.name)}}>{routine.name}</h2>
+                                    <p className="text-sm text-gray-400 mb-4">{routine.exercises.join(' • ') || 'Sin ejercicios'}</p>
+                                    <div className="flex space-x-3">
+                                        <button onClick={() => {
+                                            const safeExercises = Array.isArray(routine.exercises) ? routine.exercises : [];
+                                            const exercisesWithState = safeExercises.map(exName => {
+                                                const lastPerf = getLastPerformance(exName);
+                                                const initialSets = lastPerf && lastPerf.sets[0] ? [{ weight: lastPerf.sets[0].weight || 0, reps: lastPerf.sets[0].reps || 0, done: false }] : [{ weight: 20, reps: 10, done: false }];
+                                                return { id: Date.now() + Math.random(), name: exName, sets: initialSets, notes: '', showNotes: false };
+                                            });
+                                            setCurrentWorkout({ id: Date.now().toString(), date: new Date().toISOString(), routineName: routine.name || 'Entrenamiento', exercises: exercisesWithState, fromTab: 'HOME' });
+                                            setWorkoutTempExInput('');
+                                            setWorkoutIsEditingTitle(false);
+                                            setActiveTab('WORKOUT');
+                                        }} className="flex-1 flex justify-center items-center gap-2 bg-cardLighter text-white py-2 rounded-lg font-bold shadow-md hover:bg-gray-700"><IconPlay /> Iniciar</button>
+                                        
+                                        <button onClick={() => { 
+                                            setRoutineToEdit(routine); 
+                                            setEditName(routine.name || '');
+                                            setEditExercises(routine.exercises || []);
+                                            setEditNewExInput('');
+                                            setActiveTab('EDIT_ROUTINE'); 
+                                        }} className="flex justify-center items-center gap-2 bg-cardLighter px-4 py-2 rounded-lg font-bold"><IconEdit /> Editar</button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="mt-12 flex flex-col gap-2 border-t border-gray-800 pt-6">
+                        <p className="text-xs text-gray-500 text-center mb-2">Tus datos se guardan en este dispositivo.</p>
+                        <div className="flex gap-2">
+                            <button onClick={() => {
+                                const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a'); a.href = url; a.download = `irontrack_${new Date().getTime()}.json`; a.click(); URL.revokeObjectURL(url);
+                            }} className="flex-1 bg-cardDark text-gray-400 py-2 rounded-lg text-sm border border-gray-800">Exportar Backup</button>
+                            
+                            <button onClick={() => fileInputRef.current.click()} className="flex-1 bg-cardDark text-gray-400 py-2 rounded-lg text-sm border border-gray-800">Importar</button>
+                            <input type="file" accept=".json" ref={fileInputRef} onChange={(e) => {
+                                const file = e.target.files[0]; if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = (evt) => {
+                                    try { 
+                                        const imported = JSON.parse(evt.target.result); 
+                                        if (imported) {
+                                            // Corrección: Sanitizar arreglos al importar para evitar crash de map()
+                                            imported.exercises = Array.isArray(imported.exercises) ? imported.exercises : [];
+                                            imported.routines = Array.isArray(imported.routines) ? imported.routines : [];
+                                            imported.history = Array.isArray(imported.history) ? imported.history : [];
+                                            setData(imported); 
+                                        }
+                                    } 
+                                    catch (err) { alert("Archivo inválido."); }
+                                };
+                                reader.readAsText(file);
+                            }} className="hidden" />
+                        </div>
+                        <button onClick={nukeData} className="mt-6 text-[10px] text-red-900 font-bold uppercase text-center underline">Borrar todos los datos y reiniciar app</button>
+                    </div>
+                </div>
+            );
+
+            // --- VISTA: CALENDARIO ---
+            const renderCalendar = () => {
+                const year = calendarMonth.getFullYear();
+                const month = calendarMonth.getMonth();
+                
+                const startDay = new Date(year, month, 1).getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                
+                const blanks = Array.from({ length: startDay }, (_, i) => i);
+                const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+
+                const prevMonth = () => setCalendarMonth(new Date(year, month - 1, 1));
+                const nextMonth = () => setCalendarMonth(new Date(year, month + 1, 1));
+
+                const isSameDate = (d1, d2) => d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth() && d1.getDate() === d2.getDate();
+                
+                const getWorkoutsForDate = (date) => {
+                    return data.history.filter(h => {
+                        const d = new Date(h.date);
+                        return !isNaN(d.getTime()) && isSameDate(d, date);
+                    });
+                };
+
+                const selectedWorkouts = getWorkoutsForDate(calendarSelectedDate);
+                const monthNames = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+                const editPastWorkout = (workout) => {
+                    const exercisesWithState = workout.exercises.map(ex => ({
+                        id: Date.now() + Math.random(),
+                        name: ex.name,
+                        notes: ex.notes || '',
+                        showNotes: !!ex.notes,
+                        sets: ex.sets.map(s => ({ weight: s.weight, reps: s.reps, done: true }))
+                    }));
+                    setCurrentWorkout({ 
+                        id: workout.id, 
+                        date: workout.date, 
+                        routineName: workout.routineName, 
+                        exercises: exercisesWithState,
+                        fromTab: 'CALENDAR' 
+                    });
+                    setActiveTab('WORKOUT');
+                };
+
+                const deletePastWorkout = (workoutId) => {
+                    if(confirm("¿Estás seguro de eliminar todo este entrenamiento del historial?")) {
+                        setData(prev => ({ ...prev, history: prev.history.filter(h => h.id !== workoutId) }));
+                    }
+                };
+
+                return (
+                    <div className="p-6 animate-fade-in pb-24">
+                        <h1 className="text-3xl font-bold mb-6 text-accent">Historial</h1>
+                        
+                        <div className="bg-cardDark rounded-xl p-4 border border-gray-800 shadow-lg mb-6">
+                            <div className="flex justify-between items-center mb-6">
+                                <button onClick={prevMonth} className="p-2 bg-cardLighter rounded-md"><IconChevronLeft/></button>
+                                <span className="font-bold text-lg">{monthNames[month]} {year}</span>
+                                <button onClick={nextMonth} className="p-2 bg-cardLighter rounded-md"><IconChevronRight/></button>
+                            </div>
+                            
+                            <div className="grid grid-cols-7 gap-1 text-center text-xs text-gray-500 font-bold mb-2">
+                                <div>D</div><div>L</div><div>M</div><div>M</div><div>J</div><div>V</div><div>S</div>
+                            </div>
+                            
+                            <div className="grid grid-cols-7 gap-y-2 gap-x-1 text-center">
+                                {blanks.map(b => <div key={`blank-${b}`}></div>)}
+                                {days.map(d => {
+                                    const cellDate = new Date(year, month, d);
+                                    const isSelected = isSameDate(cellDate, calendarSelectedDate);
+                                    const isToday = isSameDate(cellDate, new Date());
+                                    const dayWorkouts = getWorkoutsForDate(cellDate);
+                                    
+                                    return (
+                                        <div key={d} onClick={() => setCalendarSelectedDate(cellDate)} 
+                                             className={`relative py-2 rounded-lg cursor-pointer transition ${isSelected ? 'bg-accent text-bgDark font-bold' : (isToday ? 'bg-cardLighter border border-gray-700' : '')}`}>
+                                            {d}
+                                            {dayWorkouts.length > 0 && (
+                                                <div className="absolute bottom-1 left-0 w-full flex justify-center gap-1">
+                                                    {dayWorkouts.slice(0,3).map((w, idx) => (
+                                                        <div key={idx} className="w-1.5 h-1.5 rounded-full" style={{backgroundColor: isSelected ? '#121212' : getRoutineColor(w.routineName)}}></div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        </div>
+
+                        <div>
+                            <h3 className="font-bold text-xl mb-4 text-gray-300">
+                                {calendarSelectedDate.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
+                            </h3>
+                            
+                            {selectedWorkouts.length === 0 ? (
+                                <div className="text-center p-6 bg-cardDark rounded-xl border border-dashed border-gray-700 text-gray-500">
+                                    Día de descanso o sin registro.
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {selectedWorkouts.map((workout, idx) => {
+                                        const rColor = getRoutineColor(workout.routineName);
+                                        return (
+                                            <div key={idx} className="bg-cardDark rounded-xl p-5 border-l-4 shadow-md" style={{borderColor: rColor}}>
+                                                <div className="flex justify-between items-start mb-4">
+                                                    <h4 className="font-bold text-lg" style={{color: rColor}}>{workout.routineName}</h4>
+                                                    <div className="flex space-x-2">
+                                                        <button onClick={() => editPastWorkout(workout)} className="p-2 bg-cardLighter rounded-md text-gray-300"><IconEdit /></button>
+                                                        <button onClick={() => deletePastWorkout(workout.id)} className="p-2 bg-cardLighter rounded-md text-red-400/80"><IconTrash /></button>
+                                                    </div>
+                                                </div>
+                                                
+                                                <div className="space-y-4">
+                                                    {(workout.exercises || []).map((ex, exIdx) => (
+                                                        <div key={exIdx}>
+                                                            <p className="font-bold text-sm text-gray-300 mb-1">{ex.name}</p>
+                                                            <div className="grid grid-cols-2 gap-2">
+                                                                {(ex.sets || []).map((set, setIdx) => (
+                                                                    <div key={setIdx} className="bg-cardLighter p-2 rounded-md text-xs font-mono text-gray-400 flex justify-between">
+                                                                        <span>Serie {setIdx + 1}</span>
+                                                                        <span className="font-bold text-white">{set.weight}kg x {set.reps}</span>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                            {/* NOTA DEL HISTORIAL */}
+                                                            {ex.notes && (
+                                                                <div className="mt-2 bg-bgDark/50 p-2 rounded-md border-l-2 border-gray-600 text-xs text-gray-400 italic">
+                                                                    📝 {ex.notes}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderRoutineEditor = () => (
+                <div className="p-6 animate-fade-in">
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-bold">{routineToEdit?.name ? 'Editar Rutina' : 'Nueva Rutina'}</h2>
+                        <button onClick={() => setActiveTab('HOME')} className="text-gray-400">Cancelar</button>
+                    </div>
+                    <div className="mb-6">
+                        <label className="text-xs text-accent font-bold uppercase mb-2 block">Nombre</label>
+                        <input type="text" placeholder="Ej. Pierna Pesado" value={editName} onChange={e => setEditName(e.target.value)} className="w-full bg-cardLighter p-4 rounded-xl font-bold outline-none border border-gray-700 focus:border-accent text-lg" />
+                    </div>
+                    <h3 className="font-bold text-gray-400 mb-3 uppercase text-xs">Ejercicios</h3>
+                    <div className="space-y-2 mb-6">
+                        {editExercises.length === 0 && <p className="text-gray-500 text-sm">Añade ejercicios abajo...</p>}
+                        {/* Corrección: Key única usando el nombre del ejercicio y el índice para evitar bugs al eliminar */}
+                        {editExercises.map((ex, i) => (
+                            <div key={`${ex}-${i}`} className="flex justify-between items-center bg-cardDark p-3 rounded-lg border border-gray-800">
+                                <span>{ex}</span><button onClick={() => setEditExercises(editExercises.filter((_, idx) => idx !== i))} className="text-red-400/50 p-2"><IconTrash /></button>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="flex gap-2 mb-8">
+                        <input list="global-exercises" type="text" placeholder="Escribe el ejercicio..." value={editNewExInput} onChange={e => setEditNewExInput(e.target.value)} className="flex-1 bg-cardLighter p-3 rounded-lg outline-none border border-gray-700" />
+                        <button onClick={() => { const cn = ensureExerciseExists(editNewExInput); if(cn){ setEditExercises([...editExercises, cn]); setEditNewExInput('');} }} className="bg-cardLighter text-accent p-3 rounded-lg border border-gray-700"><IconPlus /></button>
+                    </div>
+                    <button onClick={() => {
+                        if (!editName.trim()) return alert("Dale un nombre a la rutina.");
+                        const newRoutine = { id: routineToEdit.id, name: editName, exercises: editExercises };
+                        const exists = data.routines.findIndex(r => r.id === routineToEdit.id);
+                        let newRoutines = [...data.routines];
+                        if (exists >= 0) newRoutines[exists] = newRoutine; else newRoutines.push(newRoutine);
+                        setData({ ...data, routines: newRoutines });
+                        setActiveTab('HOME');
+                    }} className="w-full bg-accent text-bgDark py-4 rounded-xl font-bold mb-4 text-lg">Guardar Rutina</button>
+                    {routineToEdit?.name && <button onClick={() => {
+                        if(confirm("¿Eliminar esta rutina?")) {
+                            setData({ ...data, routines: data.routines.filter(r => r.id !== routineToEdit.id) });
+                            setActiveTab('HOME');
+                        }
+                    }} className="w-full bg-transparent text-red-500 py-4 rounded-xl font-bold border border-red-900/50">Eliminar Rutina</button>}
+                </div>
+            );
+
+            // --- LÓGICA DE GUARDADO DE ENTRENAMIENTO ---
+            const handleFinishWorkout = () => {
+                const completedExs = currentWorkout.exercises.map(ex => ({
+                    name: ex.name,
+                    notes: ex.notes || '',
+                    sets: (ex.sets || []).filter(s => s.done).map(({weight, reps}) => ({weight, reps}))
+                })).filter(ex => ex.sets.length > 0);
+
+                if (completedExs.length > 0) {
+                    const finalWorkout = { 
+                        id: currentWorkout.id, 
+                        date: currentWorkout.date, 
+                        routineName: currentWorkout.routineName, 
+                        exercises: completedExs 
+                    };
+                    
+                    setData(prev => {
+                        const existsIndex = prev.history.findIndex(h => h.id === currentWorkout.id);
+                        const newHistory = [...prev.history];
+                        if (existsIndex >= 0) newHistory[existsIndex] = finalWorkout; 
+                        else newHistory.push(finalWorkout);
+                        return { ...prev, history: newHistory };
+                    });
+                } else {
+                    setData(prev => ({ ...prev, history: prev.history.filter(h => h.id !== currentWorkout.id) }));
+                }
+                
+                const targetTab = currentWorkout.fromTab || 'HOME';
+                setCurrentWorkout(null); 
+                setActiveTab(targetTab);
+            };
+
+            const renderWorkout = () => (
+                <div className="p-4 space-y-6 pb-24 animate-fade-in">
+                    <div className="flex justify-between items-center bg-bgDark sticky top-0 py-3 z-10 border-b border-gray-800">
+                        {workoutIsEditingTitle ? (
+                            <input autoFocus type="text" value={currentWorkout.routineName} onChange={e => setCurrentWorkout({...currentWorkout, routineName: e.target.value})} onBlur={() => setWorkoutIsEditingTitle(false)} className="bg-transparent text-xl font-bold outline-none w-2/3 border-b" style={{color: getRoutineColor(currentWorkout.routineName), borderColor: getRoutineColor(currentWorkout.routineName)}} />
+                        ) : (
+                            <h2 onClick={() => setWorkoutIsEditingTitle(true)} className="text-xl font-bold truncate cursor-pointer flex items-center gap-2" style={{color: getRoutineColor(currentWorkout.routineName)}}>
+                                {currentWorkout.routineName} <IconEdit />
+                            </h2>
+                        )}
+                        <button onClick={handleFinishWorkout} className="bg-cardLighter text-white px-4 py-2 rounded-lg font-bold shadow-md">Terminar</button>
+                    </div>
+
+                    {currentWorkout.exercises.map((ex, exIndex) => {
+                        const lastPerf = getLastPerformance(ex.name);
+                        return (
+                            <div key={ex.id} className="bg-cardDark rounded-xl p-4 border border-gray-800 shadow-sm relative">
+                                <div className="flex justify-between items-center mb-2">
+                                    <h3 className="font-bold text-lg">{ex.name}</h3>
+                                    <div className="flex space-x-2 text-gray-500 items-center">
+                                        {/* BOTÓN DE NOTAS - Corrección Inmutabilidad */}
+                                        <button onClick={() => {
+                                            setCurrentWorkout(prev => ({
+                                                ...prev,
+                                                exercises: prev.exercises.map((e, i) => i === exIndex ? { ...e, showNotes: !e.showNotes } : e)
+                                            }));
+                                        }} className={`p-2 rounded-md transition-colors ${ex.notes ? 'bg-accent/20 text-accent' : 'bg-cardLighter'}`}>
+                                            <IconNotebook />
+                                        </button>
+                                        
+                                        {/* BOTÓN ARRIBA - Corrección Inmutabilidad */}
+                                        {exIndex > 0 && <button onClick={() => {
+                                            setCurrentWorkout(prev => {
+                                                const newExs = [...prev.exercises];
+                                                [newExs[exIndex - 1], newExs[exIndex]] = [newExs[exIndex], newExs[exIndex - 1]];
+                                                return { ...prev, exercises: newExs };
+                                            });
+                                        }} className="p-2 bg-cardLighter rounded-md"><IconArrowUp /></button>}
+                                        
+                                        {/* BOTÓN ABAJO - Corrección Inmutabilidad */}
+                                        {exIndex < currentWorkout.exercises.length - 1 && <button onClick={() => {
+                                            setCurrentWorkout(prev => {
+                                                const newExs = [...prev.exercises];
+                                                [newExs[exIndex], newExs[exIndex + 1]] = [newExs[exIndex + 1], newExs[exIndex]];
+                                                return { ...prev, exercises: newExs };
+                                            });
+                                        }} className="p-2 bg-cardLighter rounded-md"><IconArrowDown /></button>}
+                                    </div>
+                                </div>
+                                
+                                {/* CAJA DE TEXTO PARA NOTAS - Corrección Inmutabilidad */}
+                                {ex.showNotes && (
+                                    <textarea 
+                                        placeholder="Ej. Asiento nivel 4, sentí molestia en el hombro..." 
+                                        value={ex.notes || ''} 
+                                        onChange={(e) => {
+                                            setCurrentWorkout(prev => ({
+                                                ...prev,
+                                                exercises: prev.exercises.map((eItem, i) => i === exIndex ? { ...eItem, notes: e.target.value } : eItem)
+                                            }));
+                                        }}
+                                        className="w-full bg-bgDark p-3 rounded-lg text-sm text-gray-300 outline-none border border-gray-700 focus:border-accent resize-none mb-4"
+                                        rows="2"
+                                    />
+                                )}
+                                
+                                {lastPerf ? (
+                                    <div className="bg-bgDark/50 p-2 rounded-md mb-4 border border-gray-800">
+                                        <p className="text-xs text-gray-400"><span className="text-gray-300 font-bold">Última ({lastPerf.date}):</span> {(lastPerf.sets || []).map(s => `${s.weight}x${s.reps}`).join(', ')}</p>
+                                    </div>
+                                ) : (<div className="bg-bgDark/50 p-2 rounded-md mb-4"><p className="text-xs text-gray-500">Primer registro.</p></div>)}
+
+                                <div className="space-y-3">
+                                    {(ex.sets || []).map((set, setIndex) => (
+                                        <div key={setIndex} className={`flex items-center justify-between p-2 rounded-lg ${set.done ? 'bg-green-900/20 opacity-80' : 'bg-transparent'}`}>
+                                            <div className="text-gray-500 font-bold w-6 text-center">{setIndex + 1}</div>
+                                            
+                                            {/* WEIGHT SPINNER - Corrección Inmutabilidad */}
+                                            <NumberSpinner value={set.weight} onChange={(v) => {
+                                                setCurrentWorkout(prev => ({
+                                                    ...prev,
+                                                    exercises: prev.exercises.map((eItem, i) => i === exIndex ? {
+                                                        ...eItem,
+                                                        sets: eItem.sets.map((s, j) => j === setIndex ? { ...s, weight: v } : s)
+                                                    } : eItem)
+                                                }));
+                                            }} step={2.5} min={0} />
+                                            <span className="text-gray-500 font-bold">kg</span>
+                                            
+                                            {/* REPS SPINNER - Corrección Inmutabilidad */}
+                                            <NumberSpinner value={set.reps} onChange={(v) => {
+                                                setCurrentWorkout(prev => ({
+                                                    ...prev,
+                                                    exercises: prev.exercises.map((eItem, i) => i === exIndex ? {
+                                                        ...eItem,
+                                                        sets: eItem.sets.map((s, j) => j === setIndex ? { ...s, reps: v } : s)
+                                                    } : eItem)
+                                                }));
+                                            }} step={1} min={1} />
+                                            <span className="text-gray-500 font-bold">reps</span>
+                                            
+                                            {/* BOTÓN CHECK - Corrección Inmutabilidad */}
+                                            <button onClick={() => {
+                                                setCurrentWorkout(prev => {
+                                                    return {
+                                                        ...prev,
+                                                        exercises: prev.exercises.map((eItem, i) => {
+                                                            if (i !== exIndex) return eItem;
+                                                            const isNowDone = !eItem.sets[setIndex].done;
+                                                            const newSets = eItem.sets.map((s, j) => {
+                                                                if (j === setIndex) return { ...s, done: isNowDone };
+                                                                // Lógica de Progressive Overload / Back-off set (baja peso en la siguiente serie)
+                                                                if (isNowDone && j === setIndex + 1 && !s.done) {
+                                                                    return { ...s, weight: Math.max(0, Math.round((eItem.sets[setIndex].weight * 0.95) / 2.5) * 2.5) };
+                                                                }
+                                                                return s;
+                                                            });
+                                                            return { ...eItem, sets: newSets };
+                                                        })
+                                                    };
+                                                });
+                                            }} className={`w-10 h-10 flex items-center justify-center rounded-lg ${set.done ? 'bg-accent text-bgDark' : 'bg-cardLighter text-gray-400'}`}><IconCheck /></button>
+                                            
+                                            {/* BOTÓN ELIMINAR SERIE - Corrección Inmutabilidad */}
+                                            <button onClick={() => {
+                                                setCurrentWorkout(prev => ({
+                                                    ...prev,
+                                                    exercises: prev.exercises.map((eItem, i) => i === exIndex ? {
+                                                        ...eItem,
+                                                        sets: eItem.sets.filter((_, j) => j !== setIndex)
+                                                    } : eItem)
+                                                }));
+                                            }} className="text-red-400/50 p-2"><IconTrash /></button>
+                                        </div>
+                                    ))}
+                                </div>
+                                
+                                {/* BOTÓN AÑADIR SERIE - Corrección Inmutabilidad */}
+                                <button onClick={() => {
+                                    setCurrentWorkout(prev => ({
+                                        ...prev,
+                                        exercises: prev.exercises.map((eItem, i) => {
+                                            if (i !== exIndex) return eItem;
+                                            const lastSet = eItem.sets.length > 0 ? eItem.sets[eItem.sets.length - 1] : { weight: 20, reps: 10 };
+                                            const newWeight = Math.max(0, Math.round((lastSet.weight * 0.95) / 2.5) * 2.5);
+                                            return {
+                                                ...eItem,
+                                                sets: [...eItem.sets, { weight: newWeight, reps: lastSet.reps, done: false }]
+                                            };
+                                        })
+                                    }));
+                                }} className="mt-4 w-full py-3 border-2 border-dashed border-gray-700 text-gray-400 rounded-xl font-bold flex items-center justify-center gap-2"><IconPlus /> Añadir Serie</button>
+                            </div>
+                        );
+                    })}
+                    <div className="bg-cardDark p-4 rounded-xl border border-gray-800">
+                        <h3 className="font-bold mb-2">Añadir Ejercicio Extra</h3>
+                        <div className="flex gap-2">
+                            <input list="global-exercises" type="text" value={workoutTempExInput} onChange={e => setWorkoutTempExInput(e.target.value)} className="flex-1 bg-cardLighter p-3 rounded-lg outline-none border border-gray-700 text-sm" />
+                            <button onClick={() => { 
+                                const c = ensureExerciseExists(workoutTempExInput); 
+                                if(c){ 
+                                    const l = getLastPerformance(c); 
+                                    const i = l && l.sets[0] ? [{weight: l.sets[0].weight, reps: l.sets[0].reps, done: false}] : [{weight: 20, reps: 10, done: false}]; 
+                                    // Inmutabilidad correcta para nuevo ejercicio extra
+                                    setCurrentWorkout(prev => ({
+                                        ...prev,
+                                        exercises: [...prev.exercises, { id: Date.now().toString(), name: c, sets: i, notes: '', showNotes: false }]
+                                    }));
+                                    setWorkoutTempExInput('');
+                                } 
+                            }} className="bg-cardLighter text-accent p-3 rounded-lg border border-gray-700"><IconPlus /></button>
+                        </div>
+                    </div>
+                </div>
+            );
+
+            const renderStats = () => {
+                const width = 300; const height = 150;
+                let maxW = 0; let minW = 0; let points = "";
+
+                if (historyStats.length >= 2) {
+                    maxW = Math.max(...historyStats.map(s => s.maxWeight));
+                    minW = Math.min(...historyStats.map(s => s.maxWeight));
+                    points = historyStats.map((stat, i) => `${(i / (historyStats.length - 1)) * width},${maxW === minW ? height / 2 : height - (((stat.maxWeight - minW) / (maxW - minW)) * (height - 40)) - 20}`).join(' ');
+                }
+
+                return (
+                    <div className="p-6 animate-fade-in">
+                        <h1 className="text-3xl font-bold mb-6 text-accent">Progreso</h1>
+                        {availableExercises.length === 0 ? (
+                            <p className="text-gray-500 text-center bg-cardDark p-6 rounded-xl border border-dashed border-gray-700">Registra entrenamientos primero.</p>
+                        ) : (
+                            <>
+                                <select value={currentStatEx} onChange={(e) => setStatsSelectedExercise(e.target.value)} className="w-full bg-cardDark p-4 rounded-xl font-bold mb-6 outline-none border border-gray-700">
+                                    {availableExercises.map(name => <option key={name} value={name}>{name}</option>)}
+                                </select>
+                                <div className="bg-cardDark rounded-xl p-4 border border-gray-800 mb-6 shadow-lg">
+                                    <h3 className="text-gray-400 text-sm font-bold uppercase mb-2">Evolución de Peso Máximo (kg)</h3>
+                                    {historyStats.length < 2 ? (
+                                        <div className="text-gray-500 p-8 text-center text-sm">Registra al menos 2 sesiones para la gráfica.</div>
+                                    ) : (
+                                        <div className="w-full overflow-x-auto py-4">
+                                            <svg width="100%" viewBox={`-10 -10 ${width + 20} ${height + 20}`} className="overflow-visible">
+                                                <polyline fill="none" stroke="#a3e635" strokeWidth="3" points={points} strokeLinejoin="round" />
+                                                {historyStats.map((stat, i) => {
+                                                    const x = (i / (historyStats.length - 1)) * width;
+                                                    const y = maxW === minW ? height / 2 : height - (((stat.maxWeight - minW) / (maxW - minW)) * (height - 40)) - 20;
+                                                    return (
+                                                        <g key={i}>
+                                                            <circle cx={x} cy={y} r="5" fill="#121212" stroke="#a3e635" strokeWidth="2" />
+                                                            <text x={x} y={y - 12} fill="#f3f4f6" fontSize="10" textAnchor="middle" fontWeight="bold">{stat.maxWeight}kg</text>
+                                                        </g>
+                                                    );
+                                                })}
+                                            </svg>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="space-y-4">
+                                    <h3 className="text-xl font-bold">Historial de Series</h3>
+                                    {historyStats.slice().reverse().map((stat, i) => (
+                                        <div key={i} className="bg-cardDark p-4 rounded-xl border-l-4 border-accent">
+                                            <p className="text-sm text-accent mb-2 font-bold">{stat.dateText}</p>
+                                            <p className="text-gray-300 font-mono text-sm">{(stat.sets || []).map((s) => `${s.weight}kg x ${s.reps}`).join(', ')}</p>
+                                        </div>
+                                    ))}
+                                    {historyStats.length === 0 && <p className="text-gray-500">No hay registros aún.</p>}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                );
+            };
+
+            return (
+                <div className="max-w-md mx-auto min-h-screen relative shadow-2xl bg-bgDark">
+                    <datalist id="global-exercises">{data.exercises && data.exercises.map((ex, idx) => <option key={`${ex}-${idx}`} value={ex} />)}</datalist>
+                    <main className="pb-20">
+                        {activeTab === 'HOME' && renderHome()}
+                        {activeTab === 'CALENDAR' && renderCalendar()}
+                        {activeTab === 'EDIT_ROUTINE' && renderRoutineEditor()}
+                        {activeTab === 'WORKOUT' && renderWorkout()}
+                        {activeTab === 'STATS' && renderStats()}
+                    </main>
+                    {!currentWorkout && activeTab !== 'EDIT_ROUTINE' && (
+                        <nav className="fixed bottom-0 w-full max-w-md bg-bgDark border-t border-gray-800 flex justify-around p-3 z-50 shadow-[0_-10px_20px_rgba(0,0,0,0.5)]">
+                            <button onClick={() => setActiveTab('HOME')} className={`w-1/3 flex flex-col items-center p-2 transition ${activeTab === 'HOME' ? 'text-accent' : 'text-gray-500'}`}><IconHome /><span className="text-[10px] mt-1 font-bold">Rutinas</span></button>
+                            <button onClick={() => setActiveTab('CALENDAR')} className={`w-1/3 flex flex-col items-center p-2 transition ${activeTab === 'CALENDAR' ? 'text-accent' : 'text-gray-500'}`}><IconCalendar /><span className="text-[10px] mt-1 font-bold">Historial</span></button>
+                            <button onClick={() => setActiveTab('STATS')} className={`w-1/3 flex flex-col items-center p-2 transition ${activeTab === 'STATS' ? 'text-accent' : 'text-gray-500'}`}><IconStats /><span className="text-[10px] mt-1 font-bold">Progreso</span></button>
+                        </nav>
+                    )}
+                </div>
+            );
+        };
+        const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
+    </script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(registration => {
+                        console.log('Service Worker registrado con éxito:', registration.scope);
+                    })
+                    .catch(error => {
+                        console.log('Error al registrar el Service Worker:', error);
+                    });
+            });
+        }
+    </script>
+</body>
+</html>
