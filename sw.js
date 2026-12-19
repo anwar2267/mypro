@@ -1,4 +1,4 @@
-const CACHE_NAME = 'irontrack-v2';
+const CACHE_NAME = 'irontrack-v3';
 const APP_SHELL = [
   './index.html',
   './manifest.json',
